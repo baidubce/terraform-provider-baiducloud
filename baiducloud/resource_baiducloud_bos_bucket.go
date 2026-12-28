@@ -1,124 +1,140 @@
 /*
 Provide a resource to create a BOS Bucket.
 
-Example Usage
+# Example Usage
 
 ```hcl
 Versioning bucket
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
-  versioning_status = "enabled"
-}
+
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+	  versioning_status = "enabled"
+	}
+
 ```
 
 ```hcl
 Private bucket
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
-  acl = "private"
-}
+
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+	  acl = "private"
+	}
+
 ```
 
 Using replication configuration
 ```hcl
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
 
-  replication_configuration {
-    id = "test-rc"
-    status = "enabled"
-    resource = ["test-terraform/abc*"]
-    destination {
-      bucket = "test-terraform"
-    }
-    replicate_deletes = "disabled"
-  }
-}
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+
+	  replication_configuration {
+	    id = "test-rc"
+	    status = "enabled"
+	    resource = ["test-terraform/abc*"]
+	    destination {
+	      bucket = "test-terraform"
+	    }
+	    replicate_deletes = "disabled"
+	  }
+	}
+
 ```
 
 Using logging
 ```hcl
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
 
-  logging {
-    target_bucket = "test-terraform"
-    target_prefix = "logs/"
-  }
-}
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+
+	  logging {
+	    target_bucket = "test-terraform"
+	    target_prefix = "logs/"
+	  }
+	}
+
 ```
 
 Using lifecycle rule
 ```hcl
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
 
-  lifecycle_rule {
-	id = "test-id01"
-	status =  "enabled"
-	resource = ["test-terraform/abc*"]
-	condition {
-	  time {
-	   date_greater_than = "2019-09-07T00:00:00Z"
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+
+	  lifecycle_rule {
+		id = "test-id01"
+		status =  "enabled"
+		resource = ["test-terraform/abc*"]
+		condition {
+		  time {
+		   date_greater_than = "2019-09-07T00:00:00Z"
+		  }
+		}
+		action {
+		  name = "DeleteObject"
+		}
+	  }
+	  lifecycle_rule {
+		id = "test-id02"
+		status =  "enabled"
+		resource = ["test-terraform/def*"]
+		condition {
+		  time {
+		   date_greater_than = "$(lastModified)+P7D"
+		  }
+		}
+		action {
+		  name = "DeleteObject"
+		}
 	  }
 	}
-	action {
-	  name = "DeleteObject"
-	}
-  }
-  lifecycle_rule {
-	id = "test-id02"
-	status =  "enabled"
-	resource = ["test-terraform/def*"]
-	condition {
-	  time {
-	   date_greater_than = "$(lastModified)+P7D"
-	  }
-	}
-	action {
-	  name = "DeleteObject"
-	}
-  }
-}
+
 ```
 
 Using website
 ```hcl
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
 
-  website{
-    index_document = "index.html"
-    error_document = "err.html"
-  }
-}
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+
+	  website{
+	    index_document = "index.html"
+	    error_document = "err.html"
+	  }
+	}
+
 ```
 
 Using cors rule
 ```hcl
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
 
-  cors_rule {
-    allowed_origins = ["https://www.baidu.com"]
-    allowed_methods = ["GET"]
-    max_age_seconds = 1800
-  }
-}
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+
+	  cors_rule {
+	    allowed_origins = ["https://www.baidu.com"]
+	    allowed_methods = ["GET"]
+	    max_age_seconds = 1800
+	  }
+	}
+
 ```
 
 Using copyright protection
 ```hcl
-resource "baiducloud_bos_bucket" "default" {
-  bucket = "${var.bucket}"
 
-  copyright_protection {
-    resource = ["test-terraform/abc*"]
-  }
-}
+	resource "baiducloud_bos_bucket" "default" {
+	  bucket = "${var.bucket}"
+
+	  copyright_protection {
+	    resource = ["test-terraform/abc*"]
+	  }
+	}
+
 ```
 
-Import
+# Import
 
 BOS bucket can be imported, e.g.
 
@@ -1035,26 +1051,32 @@ func resourceBaiduCloudBosBucketLoggingUpdate(d *schema.ResourceData, client *co
 	return nil
 }
 
-func resourceBaiduCloudBosBucketLifecycleUpdate(d *schema.ResourceData, client *connectivity.BaiduClient) error {
-	action := "Update BOS Bucket lifecycle rules"
-	bucket := d.Get("bucket").(string)
+type bosBucketLifecycleTimePayload struct {
+	DateGreaterThan string `json:"dateGreaterThan"`
+}
 
-	lifecycleRules := d.Get("lifecycle_rule").([]interface{})
-	if len(lifecycleRules) == 0 {
-		// delete directly
-		_, err := client.WithBosClient(func(bosClient *bos.Client) (i interface{}, e error) {
-			return nil, bosClient.DeleteBucketLifecycle(bucket)
-		})
-		if err != nil {
-			return WrapErrorf(err, DefaultErrorMsg, "baiducloud_bos_bucket", action, BCESDKGoERROR)
-		}
-	}
+type bosBucketLifecycleConditionPayload struct {
+	Time *bosBucketLifecycleTimePayload `json:"time,omitempty"`
+}
 
-	rules := make([]*api.LifecycleRuleType, 0, len(lifecycleRules))
+type bosBucketLifecycleRulePayload struct {
+	Id        string                             `json:"id,omitempty"`
+	Status    string                             `json:"status"`
+	Resource  []string                           `json:"resource"`
+	Condition bosBucketLifecycleConditionPayload `json:"condition"`
+	Action    api.LifecycleActionType            `json:"action"`
+}
+
+// buildBosBucketLifecyclePayload serializes Terraform lifecycle_rule blocks into the
+// BOS PutBucketLifecycle JSON schema without using api.LifecycleRuleType directly,
+// because bce-sdk-go <= v0.9.269 declares non-pointer ObjectSize and Not structs that
+// encoding/json always marshals as invalid empty objects ("objectSize":{},"not":{}).
+func buildBosBucketLifecyclePayload(lifecycleRules []interface{}) ([]byte, error) {
+	rules := make([]*bosBucketLifecycleRulePayload, 0, len(lifecycleRules))
 	for _, lifecycleRule := range lifecycleRules {
 		lcr := lifecycleRule.(map[string]interface{})
 
-		rule := &api.LifecycleRuleType{}
+		rule := &bosBucketLifecycleRulePayload{}
 
 		if id, ok := lcr["id"]; ok {
 			rule.Id = id.(string)
@@ -1070,23 +1092,32 @@ func resourceBaiduCloudBosBucketLifecycleUpdate(d *schema.ResourceData, client *
 			}
 		}
 		if condition, ok := lcr["condition"]; ok {
-			rule.Condition = api.LifecycleConditionType{
-				Time: api.LifecycleConditionTimeType{},
-			}
-			cond := condition.([]interface{})[0].(map[string]interface{})
-			if tim, ok := cond["time"]; ok {
-				dateGreaterThan := tim.([]interface{})[0].(map[string]interface{})
-				rule.Condition.Time.DateGreaterThan = dateGreaterThan["date_greater_than"].(string)
+			condList := condition.([]interface{})
+			if len(condList) > 0 {
+				cond := condList[0].(map[string]interface{})
+				if tim, ok := cond["time"]; ok {
+					timList := tim.([]interface{})
+					if len(timList) > 0 {
+						dateGreaterThan := timList[0].(map[string]interface{})
+						if val, ok := dateGreaterThan["date_greater_than"].(string); ok && val != "" {
+							rule.Condition.Time = &bosBucketLifecycleTimePayload{
+								DateGreaterThan: val,
+							}
+						}
+					}
+				}
 			}
 		}
 		if action, ok := lcr["action"]; ok {
-			rule.Action = api.LifecycleActionType{}
-			act := action.([]interface{})[0].(map[string]interface{})
-			if name, ok := act["name"]; ok {
-				rule.Action.Name = name.(string)
-			}
-			if sc, ok := act["storage_class"]; ok {
-				rule.Action.StorageClass = sc.(string)
+			actList := action.([]interface{})
+			if len(actList) > 0 {
+				act := actList[0].(map[string]interface{})
+				if name, ok := act["name"]; ok {
+					rule.Action.Name = name.(string)
+				}
+				if sc, ok := act["storage_class"]; ok {
+					rule.Action.StorageClass = sc.(string)
+				}
 			}
 		}
 
@@ -1094,11 +1125,30 @@ func resourceBaiduCloudBosBucketLifecycleUpdate(d *schema.ResourceData, client *
 	}
 
 	args := struct {
-		Rules []*api.LifecycleRuleType `json:"rule"`
+		Rules []*bosBucketLifecycleRulePayload `json:"rule"`
 	}{
 		Rules: rules,
 	}
-	jsonBytes, jsonErr := json.Marshal(args)
+	return json.Marshal(args)
+}
+
+func resourceBaiduCloudBosBucketLifecycleUpdate(d *schema.ResourceData, client *connectivity.BaiduClient) error {
+	action := "Update BOS Bucket lifecycle rules"
+	bucket := d.Get("bucket").(string)
+
+	lifecycleRules := d.Get("lifecycle_rule").([]interface{})
+	if len(lifecycleRules) == 0 {
+		// delete directly
+		_, err := client.WithBosClient(func(bosClient *bos.Client) (i interface{}, e error) {
+			return nil, bosClient.DeleteBucketLifecycle(bucket)
+		})
+		if err != nil {
+			return WrapErrorf(err, DefaultErrorMsg, "baiducloud_bos_bucket", action, BCESDKGoERROR)
+		}
+		return nil
+	}
+
+	jsonBytes, jsonErr := buildBosBucketLifecyclePayload(lifecycleRules)
 	if jsonErr != nil {
 		return WrapErrorf(jsonErr, DefaultErrorMsg, "baiducloud_bos_bucket", action, BCESDKGoERROR)
 	}
